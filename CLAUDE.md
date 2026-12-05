@@ -56,7 +56,7 @@ Nostr Relay Network
 - **Clean Architecture**: Three strict layers — Data, Domain, Presentation — with unidirectional dependency flow (Presentation → Domain ← Data).
 - **Gateway / sync isolate** (`lib/gateway/`): Owned by this codebase and editable. Runs in a Dart isolate. Manages relay WebSocket connections, incoming event processing (inbound handlers persist events to Isar), the outgoing event queue, and retention cleanup.
 - **Isar**: On-device NoSQL database. Object-based (no SQL). Used exclusively in the Data layer.
-- **flutter_edge_ai** (formerly flutter_gemma): On-device LLM runner for Shiv (AI assistant). Uses Google Gemma 2B or 7B via MediaPipe LLM Inference API. GPU-accelerated on Android (GPU delegate) and iOS (Metal).
+- **flutter_edge_ai** (formerly flutter_gemma): On-device LLM runner for Shiv (AI assistant). The selected model catalog includes Qwen3 0.6B, DeepSeek R1 1.5B, and Gemma 4 E2B/E4B, primarily through LiteRT-LM; only Gemma 4 E2B/E4B support image input. GPU acceleration is used where supported on Android and iOS, with CPU fallback.
 
 ### Layer Rules
 
@@ -265,16 +265,17 @@ The main chronological feed of Kind 1 notes.
 
 - Displays top-level notes (`rootEventId == null`) newest-first.
 - Pagination via `createdLessThan(before)` cursor on `NoteModel.created`.
-- Unread tracking: `FeedReadStateModel` (Isar `@collection`, single row) stores `lastReadEventId` and `lastReadTimestamp`. As the user scrolls, the BLoC receives the last visible event ID via `UpdateFeedReadPositionEvent` and persists it.
-- On next app launch, feed resumes from `lastReadEventId` position (Telegram-style "you are here" marker).
+- Unread badges and seen state use the unified `UnreadNoteModel`; `MarkFeedItemSeenEvent` removes a row when its item scrolls out of the viewport.
+- The separate feed `loadedAt` anchor is persisted by `FeedReadStateStore` in SharedPreferences as epoch milliseconds. On launch, `FeedOpenedEvent` loads or initializes that timestamp; the new-notes count and unread/seen pages are derived from it. `LoadNewNotesEvent` advances the anchor to now and reloads from the top.
 - No ranking algorithm in v1. Pure chronological.
 
 **BLoC**: `VishnuFeedBloc`
-- `LoadFeedEvent` → calls `GetFeedUseCase` → emits feed state
+- `FeedOpenedEvent` → loads the persisted `loadedAt` anchor and first feed page
 - `LoadMoreFeedEvent` → pagination with `before` cursor
 - `RefreshFeedEvent` → reload from top
-- `SaveNoteEvent` → calls `SaveNoteUseCase`
-- `UpdateFeedReadPositionEvent` → updates `FeedReadStateModel`
+- `SaveFeedNoteEvent` → calls `SaveNoteUseCase`
+- `MarkFeedItemSeenEvent` → marks the visible item seen in `UnreadNoteModel`
+- `LoadNewNotesEvent` / `RefreshFeedEvent` → advances `feedLoadedAt` and reloads from the top
 
 ### Brahma — Create Note
 
@@ -283,22 +284,21 @@ Note composition and publishing.
 - Supports all `NoteType` values: `text`, `image`, `link`, `reference`.
 - Image upload via Blossom protocol (Kind 24242 auth token, PUT to user's Blossom server, `imeta` tag in event).
 - Reference picker allows selecting existing notes to create graph edges (`e` tags with `mention` marker).
-- Graph preview shown before publishing (using `BuildNoteGraphUseCase`).
+- Graph preview shown before publishing via `GraphBloc` and the graph pages.
 - Signs note with user's private key. Broadcasts via the Gateway's EventQueue.
-- Draft support via `DraftNoteRepository` (local only, not published to relay).
+- Draft support via `DraftRepository` / `DraftRepositoryImpl` and `DraftModel` (local until published; drafts also sync through the gateway).
 
 **BLoC**: `BrahmaCreateBloc`
-- `UpdateContentEvent`, `AddReferenceEvent`, `RemoveReferenceEvent`
-- `AttachImageEvent` → Blossom upload flow
-- `TagUserEvent` → adds `p` tag
-- `PreviewReferenceGraphEvent` → shows graph before submit
 - `SubmitNoteEvent` → sign + enqueue for relay publishing
+- `SaveDraftEvent`, `LoadDraftsEvent`, `DeleteDraftEvent`, `PublishDraftEvent`
+- `AddMentionEvent` / `AddDraftMentionEvent` / `RemoveMentionEvent` → manage published-note and draft references
+- `AttachMediaEvent` / `RemoveAttachedMediaEvent` → stage attachments; uploads happen during the publish flow
 
 ### Shiv — AI Assistant
 
 On-device AI assistant using GraphRAG over the user's saved notes.
 
-- **Model selection** via `AIModelSelectionPage`/`SelectAIModelCubit`. Catalog: Qwen3 0.6B, DeepSeek R1, Gemma 4 E2B/E4B. Selection stored in `AppSettingsModel`. Downloads use `FlutterEdgeAi.installModel().withCancelToken(...)` — `SelectAIModelCubit.cancelDownload()` aborts in-flight via a domain-side `DownloadCancellation` handle.
+- **Model selection** via `AIModelSelectionPage`/`SelectAIModelCubit`. Catalog: Qwen3 0.6B, DeepSeek R1, Gemma 4 E2B/E4B. Selection stored in `AIModelSelectionModel`. Downloads use `FlutterEdgeAi.installModel().withCancelToken(...)` — `SelectAIModelCubit.cancelDownload()` aborts in-flight via a domain-side `DownloadCancellation` handle.
 - **RAG pipeline** (`lib/features/shiv/rag/`): Phase 1 — `RagPipeline.init()` (embedder) + `AIModelRunner.initChat()` (just validates a model is active — the runner stores NO per-conversation state). Phase 2 — each turn: embed query → `VectorSearchService` (cosine top-K, **scoped to the picked Manas** via `ManasContextLoader.merge` when one is selected, else the whole library) → 1-hop graph expansion (`GetGraphNeighboursUseCase`) → memory lookup (`GetMemoriesByNoteIdsUseCase`) → `EnrichedContext` → `PromptBuilder` within `PromptBudget`. The **system instruction is built per-conversation and passed PER TURN** into `sendAndStream` (NOT stored on the singleton runner), so independent chat surfaces (Shiv tab + inline composer-chat) never clobber and every use case carries its own.
 - **Conversation persistence**: `ShivConversationModel` + `ShivMessageModel`. `parentId` chain enables the branch tree view; `activeLeafMessageId` tracks which leaf the user reads. Auto-title: first 40 chars of first user message.
 - **Memory nodes**: `MemoryNodeModel` carries wiki-style summaries linked to graph nodes; loaded as additional RAG context.
@@ -358,7 +358,7 @@ Read these files for the full picture rather than expanding this section:
 Subscribing to a note's reference graph — distinct from saved notes (which are for Shiv AI).
 
 - `FollowedNoteModel` (`eventId`, `contentPreview`, `followedAt`, `newReferenceCount`). Gateway opens `{"kinds":[1],"#e":["followedNoteId"]}` per followed note; SyncEngine bumps `newReferenceCount` on each match.
-- `FollowedNotesCubit`: `load() / followNote() / unfollowNote()`.
+- `FollowNoteUseCase` / `UnfollowNoteUseCase` / `GetAllFollowedNotesUseCase` expose follow, unfollow, and listing operations through `FollowedNoteRepository`; the drawer provides the presentation surface.
 - UX: drawer hosts a collapsible "Followed Notes" section. Tapping a row opens `FollowedNoteDetailPage` directly — there is NO standalone `FollowedNotesPage`.
 
 ### Reports & Moderation (NIP-56)
@@ -480,7 +480,7 @@ UI rebuilds via BlocBuilder<SomeBloc, SomeState>
 - `ShivAIBloc` — AI assistant
 - `GraphBloc` — knowledge graph view
 - `DrawerBloc` — groups + DMs drawer
-- `SavedNotesBloc` — saved notes management
+- `SavedNotesCubit` — saved notes management
 
 **Event transformer usage (bloc_concurrency):**
 - Use `droppable()` for search/query events (ignore new events while processing).
@@ -585,10 +585,10 @@ abstract class IsarModule {
 | What | Where | Retention |
 |------|-------|-----------|
 | Private key (nsec bech32) | `flutter_secure_storage` (Android Keystore / iOS Keychain) | Until logout |
-| Public key (hex) + npub | Isar `UserKeyModel` | Until logout |
+| Public key (hex) + npub | `UserKeyStore` in SharedPreferences; domain `UserKeyEntity` | Until logout |
 | Profile (Kind 0) | Isar `ProfileModel` with `lastSeenAt = DateTime(3000, 6, 1)` | Forever — sentinel date prevents eviction |
 
-The private key is **never** written to Isar. `UserKeyModel` holds only the public identity.
+The private key is **never** written to Isar or SharedPreferences. `UserKeyStore` holds only the public identity.
 
 On app launch, `SplashPage` calls `UserRepository.getActiveUser()`:
 - `Right(user)` → skip onboarding, go to `HomePage`
@@ -706,7 +706,7 @@ Text(l10n.actionSave)
 - Access Isar directly from BLoC or use cases — go through the repository interface.
 - Hardcode Nostr event IDs or relay URLs.
 - Push ranking/algorithm logic into the feed in v1 — chronological only.
-- Add any form of cloud AI call — Shiv is entirely on-device.
+- Add an undeclared cloud AI call or send user content to a new backend without an explicit product decision. Local inference is the default; the opt-in UNIUN Cloud path through `RemoteLlmDataSource` and `UniunGatewayClient` is the existing exception.
 
 ---
 
@@ -925,8 +925,14 @@ lib/
 ├── gateway/                       # Relay sync isolate (owned by this repo, editable)
 │   ├── gateway.dart
 │   ├── gateway_init_message.dart
-│   ├── central_relay_manager.dart
-│   └── websocket_service.dart
+│   ├── orchestrator/
+│   ├── transport/
+│   ├── session/
+│   ├── inbound/
+│   ├── outbound/
+│   ├── watchers/
+│   ├── subscriptions/
+│   └── cleanup/
 │
 │ ── ── ── FEATURE MODULES (all under lib/features/) ── ── ──
 │
@@ -973,7 +979,6 @@ lib/
     ├── dm/                        # Direct messages (NIP-17, UI pending)
     │   ├── create/                # CreateDmBloc + CreateDmPage
     │   └── chat/                  # DmChatPage
-    ├── followed_notes/cubit/      # FollowedNotesCubit
     ├── saved_notes/               # SavedNotesCubit + SavedNotesPage
     ├── share/                     # NIP-18 share sheet
     │   ├── bloc/                  # ShareSheetBloc (loads destinations, dispatches share)
