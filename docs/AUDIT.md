@@ -17,7 +17,7 @@ phone, a vivo 1933 (Snapdragon 710, Android 11).
 - **Android GPU crash on one device class.** On a vivo 1933 / Android 11 / Adreno phone, creating the GPU engine intermittently kills the process inside the vendor GPU driver (`SIGSEGV` in `libgsl.so`). Shipped deliberately with GPU preferred; no fix upstream yet.
 - **The graph's drag and simulation feel is untested on a device** after the Obsidian rewrite. Its performance test is `integration_test/graph_simulation_perf_test.dart`.
 - **Hindi/Hinglish retrieval on real scans is still weak** (the English-centred embedder and noisy Devanagari OCR); the keyword-side fix is in, the rest needs a better embedder or OCR.
-- `maxOutputTokens` is unused in `InferenceScheduler`, so a runaway one-shot generation runs until the KV cache fills.
+- The old `maxOutputTokens` name is gone. One-shot generation now carries `maxTokens` through `GenerateOneShotInput`, `LlmRepository`, and the local/cloud data sources; `InferenceScheduler` remains a generic priority scheduler and does not inspect token budgets. The remaining audit question is whether every one-shot caller supplies a suitable finite cap and whether each backend stops at that cap, rather than assuming the field is entirely absent.
 - The OCR and chart-reading thresholds in `page_ocr_plan.dart` (50 %, 25 %, 20 characters, the Word picture sizes) are unmeasured on real documents.
 
 **Still open from 3.1**
