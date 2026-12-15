@@ -284,7 +284,6 @@ Note composition and publishing.
 - Supports all `NoteType` values: `text`, `image`, `link`, `reference`.
 - Image upload via Blossom protocol (Kind 24242 auth token, PUT to user's Blossom server, `imeta` tag in event).
 - Reference picker allows selecting existing notes to create graph edges (`e` tags with `mention` marker).
-- Graph preview shown before publishing via `GraphBloc` and the graph pages.
 - Signs note with user's private key. Broadcasts via the Gateway's EventQueue.
 - Draft support via `DraftRepository` / `DraftRepositoryImpl` and `DraftModel` (local until published; drafts also sync through the gateway).
 
@@ -298,7 +297,7 @@ Note composition and publishing.
 
 On-device AI assistant using GraphRAG over the user's saved notes.
 
-- **Model selection** via `AIModelSelectionPage`/`SelectAIModelCubit`. Catalog: Qwen3 0.6B, DeepSeek R1, Gemma 4 E2B/E4B. Selection stored in `AIModelSelectionModel`. Downloads use `FlutterEdgeAi.installModel().withCancelToken(...)` — `SelectAIModelCubit.cancelDownload()` aborts in-flight via a domain-side `DownloadCancellation` handle.
+- **Model selection** via `AIModelSelectionPage`/`SelectAIModelCubit`. Catalog: Qwen3 0.6B, DeepSeek R1, Gemma 4 E2B/E4B. The active model id is stored in `AppSettingsStore` (SharedPreferences); `AIModelSelectionModel` (Isar) holds the per-model records. Downloads use `FlutterEdgeAi.installModel().withCancelToken(...)` — `SelectAIModelCubit.cancelDownload()` aborts in-flight via a domain-side `DownloadCancellation` handle.
 - **RAG pipeline** (`lib/features/shiv/rag/`): Phase 1 — `RagPipeline.init()` (embedder) + `AIModelRunner.initChat()` (just validates a model is active — the runner stores NO per-conversation state). Phase 2 — each turn: embed query → `VectorSearchService` (cosine top-K, **scoped to the picked Manas** via `ManasContextLoader.merge` when one is selected, else the whole library) → 1-hop graph expansion (`GetGraphNeighboursUseCase`) → memory lookup (`GetMemoriesByNoteIdsUseCase`) → `EnrichedContext` → `PromptBuilder` within `PromptBudget`. The **system instruction is built per-conversation and passed PER TURN** into `sendAndStream` (NOT stored on the singleton runner), so independent chat surfaces (Shiv tab + inline composer-chat) never clobber and every use case carries its own.
 - **Conversation persistence**: `ShivConversationModel` + `ShivMessageModel`. `parentId` chain enables the branch tree view; `activeLeafMessageId` tracks which leaf the user reads. Auto-title: first 40 chars of first user message.
 - **Memory nodes**: `MemoryNodeModel` carries wiki-style summaries linked to graph nodes; loaded as additional RAG context.
@@ -357,7 +356,7 @@ Read these files for the full picture rather than expanding this section:
 
 Subscribing to a note's reference graph — distinct from saved notes (which are for Shiv AI).
 
-- `FollowedNoteModel` (`eventId`, `contentPreview`, `followedAt`, `newReferenceCount`). Gateway opens `{"kinds":[1],"#e":["followedNoteId"]}` per followed note; SyncEngine bumps `newReferenceCount` on each match.
+- `FollowedNoteModel` (`eventId`, `contentPreview`, `followedAt`). The Gateway opens a `{"kinds":[1],"#e":[followed ids]}` subscription; `newReferenceCount` is computed when followed notes are read, not stored.
 - `FollowNoteUseCase` / `UnfollowNoteUseCase` / `GetAllFollowedNotesUseCase` expose follow, unfollow, and listing operations through `FollowedNoteRepository`; the drawer provides the presentation surface.
 - UX: drawer hosts a collapsible "Followed Notes" section. Tapping a row opens `FollowedNoteDetailPage` directly — there is NO standalone `FollowedNotesPage`.
 
@@ -412,7 +411,7 @@ lib/gateway/
 - Persistent connection, exponential backoff reconnect (max 60s).
 - Outbound: cursor-based (`_lastSentQueueId`); one event in-flight, waits for `["OK"]` ACK.
 - Group events (Kind 40–44) routed to group-specific relays via `GroupModel.relays`; temporary services created for those relays (5 min TTL).
-- Inbound: stores received Kind 1 events to `NoteModel` (idempotent). Bumps `FollowedNoteModel.newReferenceCount` when e-tags match a followed note.
+- Inbound: stores received Kind 1 events to `NoteModel` (idempotent). It does not touch `FollowedNoteModel`; the new-reference badge is derived from the relation edges at read time.
 
 **Relay subscriptions the Gateway opens:**
 ```dart
@@ -451,8 +450,6 @@ lib/gateway/
 | AI conversations/messages          | Forever                |
 
 **Media files have no retention of their own.** There is no timer or sweep that targets media directly, and the user can always remove a blob by hand via Settings → Storage → Media. Saved / followed / own / DM / private-channel media stay on disk as long as the user wants them — those notes are never evicted, so their media is never touched by GC either. **Ordinary notes' media is not exempt, though**: `CleanupManager`'s opt-in note-retention sweep (`lib/gateway/cleanup/cleanup_manager.dart`, off by default) deletes any `MediaCacheModel` file left unreferenced after it evicts an old note — a side effect of note eviction, not an independent media policy. The cache table (`MediaCacheModel`) is the only record of what's on disk — deleting a row from it deletes the file.
-
-On-demand fetch: if a note is referenced but not in Isar, `SyncEngine.fetchById(eventId)` queries the relay with `{"ids": [eventId]}`.
 
 ---
 
@@ -619,7 +616,7 @@ UNIUN has **two** kinds of "follow", aimed at different things. They are not ali
 - UI: scan a user QR (`UniunQrPayload.user`) → `FollowUserUseCase` → drawer's "Followed" section lists them.
 
 **2. Followed Notes (note-graph subscription, unrelated to NIP-02)**
-- `FollowedNoteModel` (Isar) — `eventId`, `contentPreview`, `followedAt`, `newReferenceCount`.
+- `FollowedNoteModel` (Isar) — `eventId`, `contentPreview`, `followedAt`.
 - Subscribes to a single note's **reference graph**, not its author. The Gateway opens `{kinds:[1], "#e":["followedNoteId"]}` per followed note — any new Kind-1 that e-tags the target surfaces, regardless of who wrote it.
 - `newReferenceCount` is derived, not stored: unread notes anywhere below the followed note (replies of replies included, walked through the `NoteRelation` edges by `descendantIdsOf`). It drops as each note is opened. Nothing clears it in bulk.
 - In a followed note's thread (and only there) a note shows a dot ("New") when it is itself unread and "New reply inside" when an unread note sits further down (`FollowedNoteRepository.watchThreadUnreadMarkers`, `UnreadTrailMark`). A new note is marked read only when its own thread page opens (`ThreadBloc` marks the opened note), never by seeing its parent.
@@ -976,7 +973,7 @@ lib/
     │   ├── create/                # CreatePrivateGroupBloc + page
     │   ├── join/                  # JoinPrivateGroupBloc + page
     │   └── detail/                # PrivateGroupDetailBloc + page
-    ├── dm/                        # Direct messages (NIP-17, UI pending)
+    ├── dm/                        # Direct messages (NIP-17)
     │   ├── create/                # CreateDmBloc + CreateDmPage
     │   └── chat/                  # DmChatPage
     ├── saved_notes/               # SavedNotesCubit + SavedNotesPage
