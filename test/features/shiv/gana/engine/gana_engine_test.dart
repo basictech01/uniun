@@ -955,11 +955,17 @@ void main({bool routingMatrixOnly = false}) {
           timeout: const Duration(seconds: 8));
       expect(first?.status, GanaRunStatus.succeeded);
       expect(first?.inputEventIds, ['first-message']);
-      final gana = await isar.ganaModels
-          .filter()
-          .ganaIdEqualTo('first-message-1')
-          .findFirst();
-      expect(gana?.enabled, isFalse);
+      // The engine logs the run before it disables the one-shot Gana.
+      Future<bool?> enabled() async => (await isar.ganaModels
+              .filter()
+              .ganaIdEqualTo('first-message-1')
+              .findFirst())
+          ?.enabled;
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (await enabled() != false && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(await enabled(), isFalse);
 
       await seedNote(eventId: 'second-message', authorPubkey: 'watched-first');
       await Future<void>.delayed(const Duration(seconds: 4));
