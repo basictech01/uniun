@@ -907,7 +907,7 @@ void main() {
         isA<GanaFormState>().having((s) => s.status, 'status', GanaFormStatus.saving),
         isA<GanaFormState>()
             .having((s) => s.status, 'status', GanaFormStatus.error)
-            .having((s) => s.errorMessage, 'errorMessage', contains('disk full')),
+            .having((s) => s.errorMessage, 'errorMessage', 'disk full'),
       ],
     );
 
@@ -967,7 +967,7 @@ void main() {
         isA<GanaFormState>().having((s) => s.status, 'status', GanaFormStatus.saving),
         isA<GanaFormState>()
             .having((s) => s.status, 'status', GanaFormStatus.error)
-            .having((s) => s.errorMessage, 'errorMessage', contains('not allowed')),
+            .having((s) => s.errorMessage, 'errorMessage', 'not allowed'),
       ],
     );
   });

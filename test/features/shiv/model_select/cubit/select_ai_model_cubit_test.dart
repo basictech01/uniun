@@ -518,7 +518,7 @@ void main() {
 
       await cubit.activateCloudModel('m1');
 
-      expect(cubit.state.cloudErrorMessage, contains('backend down'));
+      expect(cubit.state.cloudErrorMessage, 'backend down');
       verifyNever(() => setLlmModel.call(any()));
       await cubit.close();
     });
@@ -532,7 +532,7 @@ void main() {
 
       await cubit.activateCloudModel('m1');
 
-      expect(cubit.state.cloudErrorMessage, contains('unknown model'));
+      expect(cubit.state.cloudErrorMessage, 'unknown model');
       await cubit.close();
     });
 
@@ -573,7 +573,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(cubit.state.deletingModelId, isNull);
-      expect(cubit.state.errorMessage, contains('busy'));
+      expect(cubit.state.errorMessage, 'busy');
       await cubit.close();
     });
 

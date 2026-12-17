@@ -144,7 +144,7 @@ class ShivAIBloc extends Bloc<ShivAIEvent, ShivAIState> {
     final result = await _getConversations.call();
     result.fold(
       (f) => emit(state.copyWith(
-          status: ShivChatStatus.error, errorMessage: f.toString())),
+          status: ShivChatStatus.error, errorMessage: f.toMessage())),
       (list) {
         // If the active conversation was just wiped (Settings → Delete Chat
         // History fires this path), drop the selection so the chat pane
@@ -219,7 +219,7 @@ class ShivAIBloc extends Bloc<ShivAIEvent, ShivAIState> {
     final result = await _getMessages.call(event.conversationId);
     await result.fold(
       (f) async => emit(state.copyWith(
-          status: ShivChatStatus.error, errorMessage: f.toString())),
+          status: ShivChatStatus.error, errorMessage: f.toMessage())),
       (msgs) async {
         await _initChatSession();
         emit(state.copyWith(
@@ -293,7 +293,7 @@ class ShivAIBloc extends Bloc<ShivAIEvent, ShivAIState> {
       if (created == null) {
         emit(state.copyWith(
             status: ShivChatStatus.error,
-            errorMessage: result.fold((f) => f.toString(), (_) => '')));
+            errorMessage: result.fold((f) => f.toMessage(), (_) => '')));
         return;
       }
       updatedConv = created;
