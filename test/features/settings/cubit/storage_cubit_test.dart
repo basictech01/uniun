@@ -128,7 +128,7 @@ void main() {
     await c.loadStats();
 
     expect(c.state.isLoading, isFalse);
-    expect(c.state.error, contains('disk'));
+    expect(c.state.error, 'disk');
     await c.close();
   });
 
@@ -212,7 +212,7 @@ void main() {
 
       expect(c.state.isDeleting, isFalse);
       expect(c.state.deleteSuccess, isFalse);
-      expect(c.state.deleteError, contains('locked'));
+      expect(c.state.deleteError, 'locked');
       verifyNever(() => stats.call(any()));
       await c.close();
     },
@@ -241,7 +241,7 @@ void main() {
 
     expect(c.state.isDeletingChatHistory, isFalse);
     expect(c.state.deleteChatHistorySuccess, isFalse);
-    expect(c.state.deleteError, contains('busy'));
+    expect(c.state.deleteError, 'busy');
     await c.close();
   });
 }

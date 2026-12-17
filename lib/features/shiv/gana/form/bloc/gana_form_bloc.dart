@@ -355,7 +355,7 @@ class GanaFormBloc extends Bloc<GanaFormEvent, GanaFormState> {
     final res = await _upsert.call(entity);
     res.fold(
       (f) => emit(state.copyWith(
-          status: GanaFormStatus.error, errorMessage: f.toString())),
+          status: GanaFormStatus.error, errorMessage: f.toMessage())),
       (_) => emit(state.copyWith(status: GanaFormStatus.saved)),
     );
   }
@@ -368,7 +368,7 @@ class GanaFormBloc extends Bloc<GanaFormEvent, GanaFormState> {
     final r = await _delete.call(id);
     r.fold(
       (f) => emit(state.copyWith(
-          status: GanaFormStatus.error, errorMessage: f.toString())),
+          status: GanaFormStatus.error, errorMessage: f.toMessage())),
       (_) => emit(state.copyWith(status: GanaFormStatus.deleted)),
     );
   }

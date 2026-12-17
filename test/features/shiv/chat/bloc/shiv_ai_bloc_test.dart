@@ -302,6 +302,7 @@ void main() {
       wait: const Duration(milliseconds: 20),
       verify: (b) {
         expect(b.state.status, ShivChatStatus.error);
+        expect(b.state.errorMessage, 'db error');
         verifyNever(() => saveMessage.call(any()));
       },
     );
@@ -676,7 +677,7 @@ void main() {
       act: (b) => b.add(const ShivAIEvent.loadConversations()),
       verify: (b) {
         expect(b.state.status, ShivChatStatus.error);
-        expect(b.state.errorMessage, contains('db down'));
+        expect(b.state.errorMessage, 'db down');
       },
     );
 
@@ -769,6 +770,7 @@ void main() {
       act: (b) => b.add(const ShivAIEvent.openConversation('persisted-1')),
       verify: (b) {
         expect(b.state.status, ShivChatStatus.error);
+        expect(b.state.errorMessage, 'x');
       },
     );
 

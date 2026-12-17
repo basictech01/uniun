@@ -48,7 +48,7 @@ class StorageCubit extends Cubit<StorageState> {
     final recentSync =
         (await _getRecentSync.call()).fold((_) => 7, (v) => v);
     result.fold(
-      (f) => emit(state.copyWith(isLoading: false, error: f.toString())),
+      (f) => emit(state.copyWith(isLoading: false, error: f.toMessage())),
       (stats) => emit(state.copyWith(
         isLoading: false,
         dbSizeBytes: stats.dbSizeBytes,
@@ -88,7 +88,7 @@ class StorageCubit extends Cubit<StorageState> {
     emit(state.copyWith(isDeleting: true, deleteError: null, deleteSuccess: false));
     final result = await _deleteNotes.call(state.ownPubkey!);
     result.fold(
-      (f) => emit(state.copyWith(isDeleting: false, deleteError: f.toString())),
+      (f) => emit(state.copyWith(isDeleting: false, deleteError: f.toMessage())),
       (count) {
         emit(state.copyWith(
           isDeleting: false,
@@ -108,7 +108,7 @@ class StorageCubit extends Cubit<StorageState> {
     final result = await _deleteChatHistory.call();
     result.fold(
       (f) => emit(
-          state.copyWith(isDeletingChatHistory: false, deleteError: f.toString())),
+          state.copyWith(isDeletingChatHistory: false, deleteError: f.toMessage())),
       (_) {
         emit(state.copyWith(
           isDeletingChatHistory: false,

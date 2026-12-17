@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import 'package:uniun/common/widgets/composer/media_pick_helper.dart';
 import 'package:uniun/common/widgets/composer/uniun_composer.dart';
 import 'package:uniun/core/enum/note_type.dart';
+import 'package:uniun/core/error/failures.dart';
 import 'package:uniun/core/notes/imeta_builder.dart';
 import 'package:uniun/domain/entities/group/group_entity.dart';
 import 'package:uniun/domain/entities/dm/dm_conversation_entity.dart';
@@ -166,7 +167,7 @@ class ReceiveShareBloc extends Bloc<ReceiveShareEvent, ReceiveShareState> {
       ));
       final blob = res.fold((_) => null, (b) => b);
       if (blob == null) {
-        emit(state.copyWith(error: res.fold((f) => f.toString(), (_) => '')));
+        emit(state.copyWith(error: res.fold((f) => f.toMessage(), (_) => '')));
         return;
       }
       staged.add(blob);
@@ -184,7 +185,7 @@ class ReceiveShareBloc extends Bloc<ReceiveShareEvent, ReceiveShareState> {
     );
     final result = await _saveDraft.call(draft);
     result.fold(
-      (f) => emit(state.copyWith(error: f.toString())),
+      (f) => emit(state.copyWith(error: f.toMessage())),
       (_) => emit(state.copyWith(draftSaved: true)),
     );
   }
@@ -204,7 +205,7 @@ class ReceiveShareBloc extends Bloc<ReceiveShareEvent, ReceiveShareState> {
     if (keys == null) {
       emit(state.copyWith(
           submitting: false,
-          error: keysResult.fold((f) => f.toString(), (_) => '')));
+          error: keysResult.fold((f) => f.toMessage(), (_) => '')));
       return;
     }
 
@@ -223,7 +224,7 @@ class ReceiveShareBloc extends Bloc<ReceiveShareEvent, ReceiveShareState> {
       final blob = up.fold((_) => null, (b) => b);
       if (blob == null) {
         emit(state.copyWith(
-            submitting: false, error: up.fold((f) => f.toString(), (_) => '')));
+            submitting: false, error: up.fold((f) => f.toMessage(), (_) => '')));
         return;
       }
       attachments.add(blob);
@@ -262,6 +263,8 @@ class ReceiveShareBloc extends Bloc<ReceiveShareEvent, ReceiveShareState> {
           ));
       }
       emit(state.copyWith(submitting: false, submitted: true));
+    } on Failure catch (f) {
+      emit(state.copyWith(submitting: false, error: f.toMessage()));
     } catch (e) {
       emit(state.copyWith(submitting: false, error: e.toString()));
     }
@@ -302,7 +305,7 @@ class ReceiveShareBloc extends Bloc<ReceiveShareEvent, ReceiveShareState> {
         : await _publishMediaNote.call(
             PublishMediaNoteInput(note: note, attachments: attachments),
           );
-    result.fold((f) => throw Exception(f.toString()), (_) {});
+    result.fold((f) => throw f, (_) {});
   }
 
   NoteType _typeFor(List<MediaBlobEntity> attachments) =>
