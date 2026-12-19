@@ -278,7 +278,7 @@ void main() {
         isA<ShareSheetState>().having((s) => s.submitting, 'submitting', true),
         isA<ShareSheetState>()
             .having((s) => s.submitting, 'submitting', false)
-            .having((s) => s.error, 'error', isNotNull)
+            .having((s) => s.error, 'error', 'upload failed')
             .having((s) => s.pending, 'pending', hasLength(1)),
       ],
       verify: (_) {
@@ -302,7 +302,7 @@ void main() {
         isA<ShareSheetState>()
             .having((s) => s.submitting, 'submitting', false)
             .having((s) => s.submitted, 'submitted', false)
-            .having((s) => s.error, 'error', isNotNull),
+            .having((s) => s.error, 'error', 'relay down'),
       ],
     );
 

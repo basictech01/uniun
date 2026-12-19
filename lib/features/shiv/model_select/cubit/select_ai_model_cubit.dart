@@ -242,7 +242,7 @@ class SelectAIModelCubit extends Cubit<SelectAIModelState> {
     if (failure != null) {
       emit(state.copyWith(
         activatingCloudModelId: null,
-        cloudErrorMessage: failure.toString(),
+        cloudErrorMessage: failure.toMessage(),
       ));
       return;
     }
@@ -280,7 +280,7 @@ class SelectAIModelCubit extends Cubit<SelectAIModelState> {
     result.fold(
       (f) => emit(state.copyWith(
         deletingModelId: null,
-        errorMessage: f.toString(),
+        errorMessage: f.toMessage(),
       )),
       (_) async {
         final downloadedIds = await _getDownloaded.call();

@@ -116,7 +116,7 @@ class ShareSheetBloc extends Bloc<ShareSheetEvent, ShareSheetState> {
       final blob = up.fold((_) => null, (b) => b);
       if (blob == null) {
         emit(state.copyWith(
-            submitting: false, error: up.fold((f) => f.toString(), (_) => '')));
+            submitting: false, error: up.fold((f) => f.toMessage(), (_) => '')));
         return;
       }
       attachments.add(blob);
@@ -132,7 +132,7 @@ class ShareSheetBloc extends Bloc<ShareSheetEvent, ShareSheetState> {
       ),
     );
     result.fold(
-      (f) => emit(state.copyWith(submitting: false, error: f.toString())),
+      (f) => emit(state.copyWith(submitting: false, error: f.toMessage())),
       (_) => emit(state.copyWith(submitting: false, submitted: true)),
     );
   }

@@ -304,7 +304,7 @@ void main() {
       seed: () => ReceiveShareState(content: 'hello', pending: [_aPickedMedia()]),
       act: (b) => b.add(const ReceiveShareEvent.saveToDraft()),
       expect: () => [
-        isA<ReceiveShareState>().having((s) => s.error, 'error', isNotNull),
+        isA<ReceiveShareState>().having((s) => s.error, 'error', 'disk full'),
       ],
       verify: (_) {
         verifyZeroInteractions(saveDraft);
@@ -322,7 +322,7 @@ void main() {
       act: (b) => b.add(const ReceiveShareEvent.saveToDraft()),
       expect: () => [
         isA<ReceiveShareState>()
-            .having((s) => s.error, 'error', isNotNull)
+            .having((s) => s.error, 'error', 'isar write failed')
             .having((s) => s.draftSaved, 'draftSaved', false),
       ],
     );
@@ -362,7 +362,7 @@ void main() {
         isA<ReceiveShareState>().having((s) => s.submitting, 'submitting', true),
         isA<ReceiveShareState>()
             .having((s) => s.submitting, 'submitting', false)
-            .having((s) => s.error, 'error', isNotNull),
+            .having((s) => s.error, 'error', 'no active user'),
       ],
       verify: (_) {
         verifyZeroInteractions(uploadMedia);
@@ -383,7 +383,7 @@ void main() {
         isA<ReceiveShareState>().having((s) => s.submitting, 'submitting', true),
         isA<ReceiveShareState>()
             .having((s) => s.submitting, 'submitting', false)
-            .having((s) => s.error, 'error', isNotNull)
+            .having((s) => s.error, 'error', 'upload failed')
             .having((s) => s.pending, 'pending', hasLength(1)),
       ],
       verify: (_) {
@@ -458,7 +458,7 @@ void main() {
         isA<ReceiveShareState>()
             .having((s) => s.submitting, 'submitting', false)
             .having((s) => s.submitted, 'submitted', false)
-            .having((s) => s.error, 'error', isNotNull),
+            .having((s) => s.error, 'error', 'isar write failed'),
       ],
     );
 
@@ -506,6 +506,33 @@ void main() {
               attachments: const [],
             )).called(1);
       },
+    );
+
+    blocTest<ReceiveShareBloc, ReceiveShareState>(
+      'a non-Failure exception from a publish is caught and surfaces as an error',
+      build: () {
+        when(() => getKeys())
+            .thenAnswer((_) async => const Right(UserSigningKeys(privkeyHex: _validPrivkeyHex, pubkeyHex: 'self-pub')));
+        when(() => publishPrivate.execute(
+              groupId: any(named: 'groupId'),
+              content: any(named: 'content'),
+              authorPubkey: any(named: 'authorPubkey'),
+              privkeyHex: any(named: 'privkeyHex'),
+              mentionRefs: any(named: 'mentionRefs'),
+              attachments: any(named: 'attachments'),
+            )).thenThrow(Exception('mls offline'));
+        return build();
+      },
+      seed: () => const ReceiveShareState(content: 'secret share'),
+      act: (b) => b.add(const ReceiveShareEvent.submit(ShareDestination.privateGroup(groupId: 'pg1'))),
+      expect: () => [
+        isA<ReceiveShareState>().having((s) => s.submitting, 'submitting', true),
+        isA<ReceiveShareState>()
+            .having((s) => s.submitting, 'submitting', false)
+            .having((s) => s.submitted, 'submitted', false)
+            // Only Failure is unwrapped; other errors keep their toString().
+            .having((s) => s.error, 'error', 'Exception: mls offline'),
+      ],
     );
 
     blocTest<ReceiveShareBloc, ReceiveShareState>(
