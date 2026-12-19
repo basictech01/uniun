@@ -1,5 +1,6 @@
 import 'package:bloc/bloc.dart';
 import 'package:bloc_concurrency/bloc_concurrency.dart';
+import 'package:dartz/dartz.dart' show Either, Left, Right, Unit, unit;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:injectable/injectable.dart';
@@ -233,46 +234,65 @@ class ReceiveShareBloc extends Bloc<ReceiveShareEvent, ReceiveShareState> {
     final referenceIds = [for (final r in state.references) r.id];
 
     try {
-      switch (event.destination) {
-        case ShareToFeed():
-          await _publishFeed(keys, content, referenceIds, attachments);
-        case ShareToPublicGroup(groupId: final id):
-          await _publishGroup(CreateGroupMessageInput(
+      final Either<Failure, Unit> result = switch (event.destination) {
+        ShareToFeed() =>
+          await _publishFeed(keys, content, referenceIds, attachments),
+        ShareToPublicGroup(groupId: final id) =>
+          (await _publishGroup(CreateGroupMessageInput(
             groupId: id,
             content: content,
             privateKey: keys.privkeyHex,
             mentionRefs: referenceIds,
             attachments: attachments,
-          ));
-        case ShareToPrivateGroup(groupId: final id):
-          await _publishPrivateGroup.execute(
-            groupId: id,
-            content: content,
-            authorPubkey: keys.pubkeyHex,
-            privkeyHex: keys.privkeyHex,
-            mentionRefs: referenceIds,
-            attachments: attachments,
-          );
-        case ShareToDm(otherPubkeyHex: final pubkey):
+          )))
+              .map((_) => unit),
+        ShareToPrivateGroup(groupId: final id) =>
+          await _publishPrivate(id, keys, content, referenceIds, attachments),
+        ShareToDm(otherPubkeyHex: final pubkey) =>
           await _publishDm(SendDmParams(
             otherPubkey: pubkey,
             content: content,
             type: _typeFor(attachments),
             mentionRefs: referenceIds,
             attachments: attachments,
-          ));
-      }
-      emit(state.copyWith(submitting: false, submitted: true));
-    } on Failure catch (f) {
-      emit(state.copyWith(submitting: false, error: f.toMessage()));
+          )),
+      };
+      result.fold(
+        (f) => emit(state.copyWith(submitting: false, error: f.toMessage())),
+        (_) => emit(state.copyWith(submitting: false, submitted: true)),
+      );
     } catch (e) {
       emit(state.copyWith(submitting: false, error: e.toString()));
     }
   }
 
+  /// [SendPrivateGroupMessageUsecase] throws instead of returning an
+  /// `Either`, so its error is turned into a `Left` here.
+  Future<Either<Failure, Unit>> _publishPrivate(
+    String groupId,
+    UserSigningKeys keys,
+    String content,
+    List<String> referenceIds,
+    List<MediaBlobEntity> attachments,
+  ) async {
+    try {
+      await _publishPrivateGroup.execute(
+        groupId: groupId,
+        content: content,
+        authorPubkey: keys.pubkeyHex,
+        privkeyHex: keys.privkeyHex,
+        mentionRefs: referenceIds,
+        attachments: attachments,
+      );
+      return const Right(unit);
+    } catch (e) {
+      return Left(Failure.errorFailure(e.toString()));
+    }
+  }
+
   /// Publishes a brand-new Kind 1 note on the user's feed — the Brahma path.
   /// No `embeddedNoteJson`: this is fresh content, not a quote.
-  Future<void> _publishFeed(
+  Future<Either<Failure, Unit>> _publishFeed(
     UserSigningKeys keys,
     String content,
     List<String> referenceIds,
@@ -305,7 +325,7 @@ class ReceiveShareBloc extends Bloc<ReceiveShareEvent, ReceiveShareState> {
         : await _publishMediaNote.call(
             PublishMediaNoteInput(note: note, attachments: attachments),
           );
-    result.fold((f) => throw f, (_) {});
+    return result.map((_) => unit);
   }
 
   NoteType _typeFor(List<MediaBlobEntity> attachments) =>
