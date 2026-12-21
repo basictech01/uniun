@@ -299,7 +299,7 @@ void main() {
               privkeyHex: any(named: 'privkeyHex'),
               mentionRefs: any(named: 'mentionRefs'),
               attachments: any(named: 'attachments'),
-            )).thenAnswer((_) async {});
+            )).thenAnswer((_) async => const Right(unit));
         return build();
       },
       act: (b) => b.add(SendPrivateGroupMessageEvent('hi', mentionRefs: const ['m1'])),
@@ -334,7 +334,7 @@ void main() {
     );
 
     blocTest<PrivateGroupDetailBloc, PrivateGroupDetailState>(
-      'a send throw surfaces as an error message',
+      'a send failure surfaces as an error message',
       build: () {
         when(() => getActiveUser.call()).thenAnswer((_) async => Right(aUserKey(pubkeyHex: 'pk')));
         when(() => getGroup.execute('g1'))
@@ -348,13 +348,38 @@ void main() {
               privkeyHex: any(named: 'privkeyHex'),
               mentionRefs: any(named: 'mentionRefs'),
               attachments: any(named: 'attachments'),
-            )).thenThrow(Exception('MLS encrypt failed'));
+            )).thenAnswer((_) async => const Left(Failure.errorFailure('MLS encrypt failed')));
         return build();
       },
       act: (b) => b.add(SendPrivateGroupMessageEvent('hi')),
       wait: const Duration(milliseconds: 20),
       verify: (b) {
-        expect(b.state.errorMessage, contains('MLS encrypt failed'));
+        expect(b.state.errorMessage, 'Failed to send message: MLS encrypt failed');
+      },
+    );
+
+    blocTest<PrivateGroupDetailBloc, PrivateGroupDetailState>(
+      'an unexpected throw while sending surfaces as an error message',
+      build: () {
+        when(() => getActiveUser.call()).thenAnswer((_) async => Right(aUserKey(pubkeyHex: 'pk')));
+        when(() => getGroup.execute('g1'))
+            .thenAnswer((_) async => aPrivateGroup(groupId: 'g1', adminPubkey: 'pk'));
+        when(() => getKeys.call())
+            .thenAnswer((_) async => const Right(UserSigningKeys(privkeyHex: 'priv', pubkeyHex: 'pk')));
+        when(() => sendMessage.execute(
+              groupId: any(named: 'groupId'),
+              content: any(named: 'content'),
+              authorPubkey: any(named: 'authorPubkey'),
+              privkeyHex: any(named: 'privkeyHex'),
+              mentionRefs: any(named: 'mentionRefs'),
+              attachments: any(named: 'attachments'),
+            )).thenThrow(StateError('keystore locked'));
+        return build();
+      },
+      act: (b) => b.add(SendPrivateGroupMessageEvent('hi')),
+      wait: const Duration(milliseconds: 20),
+      verify: (b) {
+        expect(b.state.errorMessage, contains('keystore locked'));
       },
     );
   });

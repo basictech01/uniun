@@ -87,7 +87,7 @@ class PostReplyUseCase {
             return r.fold((f) => Left(f), (_) => const Right(unit));
 
           case NoteSource.privateGroup:
-            await _sendPrivate.execute(
+            return await _sendPrivate.execute(
               groupId: root.sourcePrivateGroupId ?? '',
               content: params.content,
               authorPubkey: keys.pubkeyHex,
@@ -97,7 +97,6 @@ class PostReplyUseCase {
               replyToEventId: replyToId,
               attachments: params.attachments,
             );
-            return const Right(unit);
 
           case NoteSource.dm:
             final counterparty = root.authorPubkey == keys.pubkeyHex

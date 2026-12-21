@@ -73,7 +73,7 @@ void main() {
           mentionRefs: any(named: 'mentionRefs'),
           embeddedNoteJson: any(named: 'embeddedNoteJson'),
           attachments: any(named: 'attachments'),
-        )).thenAnswer((_) async {});
+        )).thenAnswer((_) async => const Right(unit));
 
     repo = ShareRepositoryImpl(
       getKeys,
@@ -285,9 +285,7 @@ void main() {
           )).called(1);
     });
 
-    test('private group returns Right(unit) unconditionally (fire-and-forget)',
-        () async {
-      // .execute() returns Future<void> — the repo has no failure surface.
+    test('private group returns the use case result', () async {
       when(() => publishPrivateGroup.execute(
             groupId: any(named: 'groupId'),
             content: any(named: 'content'),
@@ -296,7 +294,7 @@ void main() {
             mentionRefs: any(named: 'mentionRefs'),
             embeddedNoteJson: any(named: 'embeddedNoteJson'),
             attachments: any(named: 'attachments'),
-          )).thenAnswer((_) async {});
+          )).thenAnswer((_) async => const Right(unit));
       final r = await repo.shareNote(ShareNoteInput(
         source: source,
         destination: ShareDestination.privateGroup(groupId: 'pg'),
@@ -304,7 +302,7 @@ void main() {
       expect(r.isRight(), isTrue);
     });
 
-    test('exception inside private group publish → caught → Left', () async {
+    test('a Left from the private group publish is returned as is', () async {
       when(() => publishPrivateGroup.execute(
             groupId: any(named: 'groupId'),
             content: any(named: 'content'),
@@ -313,12 +311,12 @@ void main() {
             mentionRefs: any(named: 'mentionRefs'),
             embeddedNoteJson: any(named: 'embeddedNoteJson'),
             attachments: any(named: 'attachments'),
-          )).thenAnswer((_) async => throw StateError('mls boom'));
+          )).thenAnswer((_) async => const Left(Failure.errorFailure('mls boom')));
       final r = await repo.shareNote(ShareNoteInput(
         source: source,
         destination: ShareDestination.privateGroup(groupId: 'pg'),
       ));
-      expect(r.isLeft(), isTrue);
+      expect(r, const Left<Failure, Unit>(Failure.errorFailure('mls boom')));
     });
   });
 

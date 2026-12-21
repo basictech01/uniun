@@ -238,13 +238,18 @@ class PrivateGroupDetailBloc extends Bloc<PrivateGroupDetailEvent, PrivateGroupD
       final keys = keysResult.fold((_) => null, (k) => k);
       if (keys == null) return;
 
-      await _sendMessage.execute(
+      final result = await _sendMessage.execute(
         groupId: state.groupId,
         content: event.content,
         authorPubkey: keys.pubkeyHex,
         privkeyHex: keys.privkeyHex,
         mentionRefs: event.mentionRefs,
         attachments: event.attachments,
+      );
+      result.fold(
+        (f) => emit(state.copyWith(
+            errorMessage: 'Failed to send message: ${f.toMessage()}')),
+        (_) {},
       );
     } catch (e) {
       emit(state.copyWith(errorMessage: 'Failed to send message: $e'));

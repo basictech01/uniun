@@ -1,5 +1,7 @@
+import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:uniun/core/error/failures.dart';
 import 'package:uniun/domain/entities/private_group/private_group_join_request_entity.dart';
 import 'package:uniun/domain/repositories/e2ee_group_repository.dart';
 import 'package:uniun/domain/services/marmot_transport_service.dart';
@@ -120,13 +122,15 @@ void main() {
           attachments: any(named: 'attachments'),
         )).thenAnswer((_) async {});
 
-    await SendPrivateGroupMessageUsecase(transport).execute(
+    final r = await SendPrivateGroupMessageUsecase(transport).execute(
       groupId: 'g1',
       content: 'hi',
       authorPubkey: 'author',
       privkeyHex: 'pk',
       replyToEventId: 'parent-1',
     );
+
+    expect(r, const Right<Failure, Unit>(unit));
 
     verify(() => transport.sendGroupMessage(
           groupId: 'g1',
@@ -139,6 +143,47 @@ void main() {
           embeddedNoteJson: null,
           attachments: const [],
         )).called(1);
+  });
+
+  group('SendPrivateGroupMessageUsecase failure', () {
+    void transportThrows(Object error) {
+      when(() => transport.sendGroupMessage(
+            groupId: any(named: 'groupId'),
+            content: any(named: 'content'),
+            authorPubkey: any(named: 'authorPubkey'),
+            privkeyHex: any(named: 'privkeyHex'),
+            mentionRefs: any(named: 'mentionRefs'),
+            rootEventId: any(named: 'rootEventId'),
+            replyToEventId: any(named: 'replyToEventId'),
+            embeddedNoteJson: any(named: 'embeddedNoteJson'),
+            attachments: any(named: 'attachments'),
+          )).thenThrow(error);
+    }
+
+    Future<Either<Failure, Unit>> send() =>
+        SendPrivateGroupMessageUsecase(transport).execute(
+          groupId: 'g1',
+          content: 'hi',
+          authorPubkey: 'author',
+          privkeyHex: 'pk',
+        );
+
+    test('a thrown Exception comes back as a Left without the prefix', () async {
+      transportThrows(Exception('MLS group is not initialized'));
+      expect(await send(),
+          const Left<Failure, Unit>(Failure.errorFailure('MLS group is not initialized')));
+    });
+
+    test('a thrown StateError comes back as a Left without the prefix', () async {
+      transportThrows(StateError('no relay'));
+      expect(await send(), const Left<Failure, Unit>(Failure.errorFailure('no relay')));
+    });
+
+    test('any other error keeps its full text', () async {
+      transportThrows(const FormatException('bad hex'));
+      expect(await send(),
+          const Left<Failure, Unit>(Failure.errorFailure('FormatException: bad hex')));
+    });
   });
 
   test('JoinPrivateGroupUsecase forwards every field', () async {

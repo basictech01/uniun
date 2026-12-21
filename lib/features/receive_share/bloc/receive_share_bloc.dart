@@ -1,6 +1,6 @@
 import 'package:bloc/bloc.dart';
 import 'package:bloc_concurrency/bloc_concurrency.dart';
-import 'package:dartz/dartz.dart' show Either, Left, Right, Unit, unit;
+import 'package:dartz/dartz.dart' show Either, Unit, unit;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:injectable/injectable.dart';
@@ -247,7 +247,14 @@ class ReceiveShareBloc extends Bloc<ReceiveShareEvent, ReceiveShareState> {
           )))
               .map((_) => unit),
         ShareToPrivateGroup(groupId: final id) =>
-          await _publishPrivate(id, keys, content, referenceIds, attachments),
+          await _publishPrivateGroup.execute(
+            groupId: id,
+            content: content,
+            authorPubkey: keys.pubkeyHex,
+            privkeyHex: keys.privkeyHex,
+            mentionRefs: referenceIds,
+            attachments: attachments,
+          ),
         ShareToDm(otherPubkeyHex: final pubkey) =>
           await _publishDm(SendDmParams(
             otherPubkey: pubkey,
@@ -263,30 +270,6 @@ class ReceiveShareBloc extends Bloc<ReceiveShareEvent, ReceiveShareState> {
       );
     } catch (e) {
       emit(state.copyWith(submitting: false, error: e.toString()));
-    }
-  }
-
-  /// [SendPrivateGroupMessageUsecase] throws instead of returning an
-  /// `Either`, so its error is turned into a `Left` here.
-  Future<Either<Failure, Unit>> _publishPrivate(
-    String groupId,
-    UserSigningKeys keys,
-    String content,
-    List<String> referenceIds,
-    List<MediaBlobEntity> attachments,
-  ) async {
-    try {
-      await _publishPrivateGroup.execute(
-        groupId: groupId,
-        content: content,
-        authorPubkey: keys.pubkeyHex,
-        privkeyHex: keys.privkeyHex,
-        mentionRefs: referenceIds,
-        attachments: attachments,
-      );
-      return const Right(unit);
-    } catch (e) {
-      return Left(Failure.errorFailure(e.toString()));
     }
   }
 

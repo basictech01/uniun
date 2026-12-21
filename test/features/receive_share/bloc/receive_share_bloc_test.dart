@@ -530,7 +530,7 @@ void main() {
               privkeyHex: any(named: 'privkeyHex'),
               mentionRefs: any(named: 'mentionRefs'),
               attachments: any(named: 'attachments'),
-            )).thenAnswer((_) async {});
+            )).thenAnswer((_) async => const Right(unit));
         return build();
       },
       seed: () => const ReceiveShareState(content: 'secret share'),
@@ -548,7 +548,7 @@ void main() {
     );
 
     blocTest<ReceiveShareBloc, ReceiveShareState>(
-      'a non-Failure exception from a publish is caught and surfaces as an error',
+      'a private-group publish failure surfaces as an error',
       build: () {
         when(() => getKeys())
             .thenAnswer((_) async => const Right(UserSigningKeys(privkeyHex: _validPrivkeyHex, pubkeyHex: 'self-pub')));
@@ -559,7 +559,7 @@ void main() {
               privkeyHex: any(named: 'privkeyHex'),
               mentionRefs: any(named: 'mentionRefs'),
               attachments: any(named: 'attachments'),
-            )).thenThrow(Exception('mls offline'));
+            )).thenAnswer((_) async => const Left(Failure.errorFailure('mls offline')));
         return build();
       },
       seed: () => const ReceiveShareState(content: 'secret share'),
@@ -569,8 +569,7 @@ void main() {
         isA<ReceiveShareState>()
             .having((s) => s.submitting, 'submitting', false)
             .having((s) => s.submitted, 'submitted', false)
-            // A thrown error becomes a Failure holding its toString().
-            .having((s) => s.error, 'error', 'Exception: mls offline'),
+            .having((s) => s.error, 'error', 'mls offline'),
       ],
     );
 

@@ -1,4 +1,6 @@
+import 'package:dartz/dartz.dart';
 import 'package:injectable/injectable.dart';
+import 'package:uniun/core/error/failures.dart';
 import 'package:uniun/domain/entities/media/media_blob_entity.dart';
 import 'package:uniun/domain/entities/note/note_entity.dart';
 import 'package:uniun/domain/entities/private_group/private_group_entity.dart';
@@ -89,7 +91,9 @@ class SendPrivateGroupMessageUsecase {
   final MarmotTransportService transportService;
   SendPrivateGroupMessageUsecase(this.transportService);
 
-  Future<void> execute({
+  /// The transport throws on failure; that error comes back as a `Left`
+  /// holding its message without the `Exception: ` / `Bad state: ` prefix.
+  Future<Either<Failure, Unit>> execute({
     required String groupId,
     required String content,
     required String authorPubkey,
@@ -100,17 +104,26 @@ class SendPrivateGroupMessageUsecase {
     String? embeddedNoteJson,
     List<MediaBlobEntity> attachments = const [],
   }) async {
-    await transportService.sendGroupMessage(
-      groupId: groupId,
-      content: content,
-      authorPubkey: authorPubkey,
-      privkeyHex: privkeyHex,
-      mentionRefs: mentionRefs,
-      rootEventId: rootEventId,
-      replyToEventId: replyToEventId,
-      embeddedNoteJson: embeddedNoteJson,
-      attachments: attachments,
-    );
+    try {
+      await transportService.sendGroupMessage(
+        groupId: groupId,
+        content: content,
+        authorPubkey: authorPubkey,
+        privkeyHex: privkeyHex,
+        mentionRefs: mentionRefs,
+        rootEventId: rootEventId,
+        replyToEventId: replyToEventId,
+        embeddedNoteJson: embeddedNoteJson,
+        attachments: attachments,
+      );
+      return const Right(unit);
+    } catch (e) {
+      final message = e.toString().replaceFirst(
+        RegExp(r'^(Exception|Bad state): '),
+        '',
+      );
+      return Left(Failure.errorFailure(message));
+    }
   }
 }
 

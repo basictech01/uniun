@@ -171,7 +171,7 @@ class ShareRepositoryImpl implements ShareRepository {
     required List<MediaBlobEntity> attachments,
     required String snapshotJson,
   }) async {
-    await _publishPrivateGroup.execute(
+    return _publishPrivateGroup.execute(
       groupId: groupId,
       content: content,
       authorPubkey: keys.pubkeyHex,
@@ -180,7 +180,6 @@ class ShareRepositoryImpl implements ShareRepository {
       embeddedNoteJson: snapshotJson,
       attachments: attachments,
     );
-    return const Right(unit);
   }
 
   Future<Either<Failure, Unit>> _dispatchDm({
