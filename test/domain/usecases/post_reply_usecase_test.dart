@@ -206,7 +206,7 @@ void main() {
             rootEventId: any(named: 'rootEventId'),
             replyToEventId: any(named: 'replyToEventId'),
             attachments: any(named: 'attachments'),
-          )).thenAnswer((_) async {});
+          )).thenAnswer((_) async => const Right(unit));
 
       final result = await useCase.call(PostReplyParams(root: root, content: 'secret reply'));
 

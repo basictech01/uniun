@@ -642,7 +642,7 @@ void main({bool routingMatrixOnly = false}) {
             content: any(named: 'content'),
             authorPubkey: any(named: 'authorPubkey'),
             privkeyHex: any(named: 'privkeyHex'),
-          )).thenAnswer((_) async {});
+          )).thenAnswer((_) async => const Right(unit));
       await seedGana(
         ganaId: 'pg-1',
         desiredBackend: LlmBackendType.uniunCloud,
@@ -708,7 +708,7 @@ void main({bool routingMatrixOnly = false}) {
                 content: any(named: 'content'),
                 authorPubkey: any(named: 'authorPubkey'),
                 privkeyHex: any(named: 'privkeyHex'),
-              )).thenAnswer((_) async {});
+              )).thenAnswer((_) async => const Right(unit));
           when(() => dm.call(any())).thenAnswer((_) async => const Right(unit));
 
           final conversation = DmConversationModel()
@@ -838,7 +838,7 @@ void main({bool routingMatrixOnly = false}) {
             content: any(named: 'content'),
             authorPubkey: any(named: 'authorPubkey'),
             privkeyHex: any(named: 'privkeyHex'),
-          )).thenAnswer((_) async {});
+          )).thenAnswer((_) async => const Right(unit));
       await seedGana(
         ganaId: 'private-cross-1',
         desiredBackend: LlmBackendType.uniunCloud,
@@ -1502,6 +1502,7 @@ void main({bool routingMatrixOnly = false}) {
             created: DateTime.now(),
           ));
         });
+        return const Right(unit);
       });
       await seedGana(
         ganaId: 'pg-real-id-1',

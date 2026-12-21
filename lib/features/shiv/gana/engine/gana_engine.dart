@@ -653,15 +653,18 @@ class GanaEngine {
     if (groupId == null) {
       throw StateError('privateGroup outputType requires outputPrivateGroupId');
     }
-    // `execute` returns void; the transport writes a NoteModel synchronously.
+    // `execute` returns no event id; the transport writes a NoteModel synchronously.
     // Snapshot before/after to recover the eventId.
     final before = await _latestSelfEventIdInPrivateGroup(groupId, pubkeyHex);
-    await _privateGroup.execute(
+    final res = await _privateGroup.execute(
       groupId: groupId,
       content: body,
       authorPubkey: pubkeyHex,
       privkeyHex: privkeyHex,
     );
+    // The caller expects a throw. Exception(...) keeps the text the
+    // transport's own throw used to produce.
+    res.fold((f) => throw Exception(f.toMessage()), (_) {});
     final after = await _latestSelfEventIdInPrivateGroup(groupId, pubkeyHex);
     if (after != null && after != before) return after;
     return 'pc:$groupId:${DateTime.now().millisecondsSinceEpoch}';

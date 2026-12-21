@@ -480,6 +480,45 @@ void main() {
     );
 
     blocTest<ReceiveShareBloc, ReceiveShareState>(
+      'an error thrown while signing is caught and surfaces as an error',
+      build: () {
+        when(() => getKeys())
+            .thenAnswer((_) async => const Right(UserSigningKeys(privkeyHex: 'not-hex', pubkeyHex: 'self-pub')));
+        return build();
+      },
+      seed: () => const ReceiveShareState(content: 'hello'),
+      act: (b) => b.add(const ReceiveShareEvent.submit(ShareDestination.feed())),
+      expect: () => [
+        isA<ReceiveShareState>().having((s) => s.submitting, 'submitting', true),
+        isA<ReceiveShareState>()
+            .having((s) => s.submitting, 'submitting', false)
+            .having((s) => s.submitted, 'submitted', false)
+            .having((s) => s.error, 'error', isNotEmpty),
+      ],
+      verify: (_) => verifyZeroInteractions(publishNote),
+    );
+
+    blocTest<ReceiveShareBloc, ReceiveShareState>(
+      'a public-group publish failure surfaces as an error',
+      build: () {
+        when(() => getKeys())
+            .thenAnswer((_) async => const Right(UserSigningKeys(privkeyHex: _validPrivkeyHex, pubkeyHex: 'self-pub')));
+        when(() => publishGroup.call(any()))
+            .thenAnswer((_) async => const Left(Failure.errorFailure('relay down')));
+        return build();
+      },
+      seed: () => const ReceiveShareState(content: 'group share'),
+      act: (b) => b.add(const ReceiveShareEvent.submit(ShareDestination.publicGroup(groupId: 'g1'))),
+      expect: () => [
+        isA<ReceiveShareState>().having((s) => s.submitting, 'submitting', true),
+        isA<ReceiveShareState>()
+            .having((s) => s.submitting, 'submitting', false)
+            .having((s) => s.submitted, 'submitted', false)
+            .having((s) => s.error, 'error', 'relay down'),
+      ],
+    );
+
+    blocTest<ReceiveShareBloc, ReceiveShareState>(
       'private-group destination forwards to SendPrivateGroupMessageUsecase',
       build: () {
         when(() => getKeys())
@@ -491,7 +530,7 @@ void main() {
               privkeyHex: any(named: 'privkeyHex'),
               mentionRefs: any(named: 'mentionRefs'),
               attachments: any(named: 'attachments'),
-            )).thenAnswer((_) async {});
+            )).thenAnswer((_) async => const Right(unit));
         return build();
       },
       seed: () => const ReceiveShareState(content: 'secret share'),
@@ -509,7 +548,7 @@ void main() {
     );
 
     blocTest<ReceiveShareBloc, ReceiveShareState>(
-      'a non-Failure exception from a publish is caught and surfaces as an error',
+      'a private-group publish failure surfaces as an error',
       build: () {
         when(() => getKeys())
             .thenAnswer((_) async => const Right(UserSigningKeys(privkeyHex: _validPrivkeyHex, pubkeyHex: 'self-pub')));
@@ -520,7 +559,7 @@ void main() {
               privkeyHex: any(named: 'privkeyHex'),
               mentionRefs: any(named: 'mentionRefs'),
               attachments: any(named: 'attachments'),
-            )).thenThrow(Exception('mls offline'));
+            )).thenAnswer((_) async => const Left(Failure.errorFailure('mls offline')));
         return build();
       },
       seed: () => const ReceiveShareState(content: 'secret share'),
@@ -530,8 +569,7 @@ void main() {
         isA<ReceiveShareState>()
             .having((s) => s.submitting, 'submitting', false)
             .having((s) => s.submitted, 'submitted', false)
-            // Only Failure is unwrapped; other errors keep their toString().
-            .having((s) => s.error, 'error', 'Exception: mls offline'),
+            .having((s) => s.error, 'error', 'mls offline'),
       ],
     );
 
@@ -556,6 +594,27 @@ void main() {
         expect(params.otherPubkey, 'peer');
         expect(params.type.name, 'image');
       },
+    );
+
+    blocTest<ReceiveShareBloc, ReceiveShareState>(
+      'a DM publish failure surfaces as an error',
+      build: () {
+        when(() => getKeys())
+            .thenAnswer((_) async => const Right(UserSigningKeys(privkeyHex: _validPrivkeyHex, pubkeyHex: 'self-pub')));
+        when(() => publishDm.call(any()))
+            .thenAnswer((_) async => const Left(Failure.errorFailure('peer offline')));
+        return build();
+      },
+      seed: () => const ReceiveShareState(content: 'dm share'),
+      act: (b) =>
+          b.add(const ReceiveShareEvent.submit(ShareDestination.dm(otherPubkeyHex: 'peer'))),
+      expect: () => [
+        isA<ReceiveShareState>().having((s) => s.submitting, 'submitting', true),
+        isA<ReceiveShareState>()
+            .having((s) => s.submitting, 'submitting', false)
+            .having((s) => s.submitted, 'submitted', false)
+            .having((s) => s.error, 'error', 'peer offline'),
+      ],
     );
   });
 }
